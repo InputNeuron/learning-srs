@@ -1,0 +1,30 @@
+{
+  "name": "@inputneuron/learning-srs",
+  "version": "0.1.0",
+  "description": "Git-friendly, event-sourced FSRS scheduling for Markdown learning cards",
+  "type": "module",
+  "bin": {
+    "learning-srs": "src/cli.js"
+  },
+  "files": [
+    "src",
+    "skills"
+  ],
+  "scripts": {
+    "format": "prettier --write \"{src,test}/**/*.js\" \"skills/**/*.md\" \"*.md\"",
+    "format:check": "prettier --check \"{src,test}/**/*.js\" \"skills/**/*.md\" \"*.md\"",
+    "test": "node --test test/*.test.js",
+    "check": "npm run format:check && npm test"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "ts-fsrs": "^6.0.0",
+    "yaml": "^2.8.1"
+  },
+  "devDependencies": {
+    "prettier": "3.6.2"
+  },
+  "license": "MIT"
+}
