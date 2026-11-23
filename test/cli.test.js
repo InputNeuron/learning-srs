@@ -54,6 +54,13 @@ source: [topic.md]
     );
     const scan = JSON.parse(await run(root, ["cards", "scan", "--json"]));
     assert.equal(scan.changes[0].type, "card_registered");
+    const deck = JSON.parse(
+      await run(root, ["deck", "--limit", "10", "--json"]),
+    );
+    assert.equal(deck.cards.length, 1);
+    assert.equal(deck.cards[0].front, "What is the answer?");
+    assert.equal(deck.cards[0].back, "Forty-two.");
+    assert.equal(deck.cards[0].revision, 1);
     const next = JSON.parse(await run(root, ["next", "--json"]));
     assert.equal(next.card.id, "test.atomic-card");
     const review = JSON.parse(
@@ -65,6 +72,7 @@ source: [topic.md]
           rating: "good",
           expectedRevision: next.revision,
           response: "Forty-two.",
+          assessment: "Correct and complete.",
         }),
       ),
     );
@@ -80,6 +88,11 @@ source: [topic.md]
       ),
     );
     assert.equal(state.revision, 2);
+    const history = JSON.parse(
+      await run(root, ["history", "test.atomic-card", "--json"]),
+    );
+    assert.equal(history[1].response, "Forty-two.");
+    assert.equal(history[1].assessment, "Correct and complete.");
   } finally {
     await rm(root, { recursive: true, force: true });
   }

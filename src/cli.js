@@ -200,6 +200,32 @@ async function commandDue(ctx) {
   emit(due.slice(0, limit));
 }
 
+async function commandDeck(ctx) {
+  const due = await dueCards(ctx);
+  const limit = Number(valueAfter("--limit") ?? due.length);
+  if (!Number.isInteger(limit) || limit < 0)
+    throw new Error("--limit must be a non-negative integer");
+  const definitionsById = new Map(
+    (await definitions(ctx.root)).map((card) => [card.id, card]),
+  );
+  emit({
+    cards: due.slice(0, limit).map((scheduled) => {
+      const card = definitionsById.get(scheduled.cardId);
+      return {
+        id: card.id,
+        type: card.type,
+        tags: card.tags,
+        front: card.prompt,
+        back: card.reference_answer,
+        rubric: card.rubric,
+        source: card.source,
+        revision: scheduled.revision,
+        dueAt: scheduled.dueAt,
+      };
+    }),
+  });
+}
+
 async function commandNext(ctx) {
   const due = await dueCards(ctx);
   if (!due.length) return emit({ card: null });
@@ -426,7 +452,7 @@ async function commandHistory(ctx) {
 }
 
 function usage() {
-  return `Usage: learning-srs <command> [--json]\n\nCommands:\n  init [--force]\n  cards validate|list|scan\n  due [--limit N]\n  next\n  review --stdin\n  rebuild [--check]\n  status\n  history CARD_ID\n  doctor`;
+  return `Usage: learning-srs <command> [--json]\n\nCommands:\n  init [--force]\n  cards validate|list|scan\n  due [--limit N]\n  deck [--limit N]\n  next\n  review --stdin\n  rebuild [--check]\n  status\n  history CARD_ID\n  doctor`;
 }
 
 async function main() {
@@ -439,6 +465,7 @@ async function main() {
   if (args[0] === "cards" && args[1] === "list") return commandList(ctx);
   if (args[0] === "cards" && args[1] === "scan") return commandScan(ctx);
   if (args[0] === "due") return commandDue(ctx);
+  if (args[0] === "deck") return commandDeck(ctx);
   if (args[0] === "next") return commandNext(ctx);
   if (args[0] === "review") return commandReview(ctx);
   if (args[0] === "rebuild") return commandRebuild(ctx);

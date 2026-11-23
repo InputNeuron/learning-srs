@@ -46,10 +46,17 @@ Add convenience scripts to the vault's `package.json`:
 npx learning-srs cards validate
 npx learning-srs cards scan
 npx learning-srs due --json
+npx learning-srs deck --limit 10 --json
 npx learning-srs next --json
 npx learning-srs rebuild --check
 npx learning-srs doctor --json
 ```
+
+`deck` returns the due cards' fronts, backs, rubrics, stable IDs, and optimistic
+revisions. It is intended for an agent that renders ChatGPT's native flashcard
+UI while collecting custom answers in the conversation. The ChatGPT deck is a
+presentation layer; review answers and scheduling decisions are persisted only
+through `review` events.
 
 Review input is JSON on stdin:
 
@@ -57,6 +64,10 @@ Review input is JSON on stdin:
 printf '%s' '{"cardId":"example.card","rating":"good","expectedRevision":1}' \
   | npx learning-srs review --stdin --json
 ```
+
+For custom-answer review, include the learner's exact `response` and the
+agent's concise `assessment`. Both are written to the immutable event before
+the per-card projection is updated.
 
 ## Concurrency model
 
