@@ -1,0 +1,24 @@
+{
+  "name": "learning-srs",
+  "version": "0.3.0",
+  "description": "Git-friendly, event-sourced FSRS spaced repetition for Markdown and Obsidian vaults: study skills plus a local MCP server over the vault's review log.",
+  "author": { "name": "InputNeuron" },
+  "homepage": "https://github.com/InputNeuron/learning-srs",
+  "repository": "https://github.com/InputNeuron/learning-srs",
+  "license": "MIT",
+  "keywords": ["spaced-repetition", "fsrs", "obsidian", "learning", "markdown"],
+  "skills": "./skills/",
+  "mcpServers": "./.codex-mcp.json",
+  "interface": {
+    "displayName": "Learning SRS",
+    "shortDescription": "Spaced repetition for Markdown and Obsidian vaults",
+    "longDescription": "Author learning cards beside your notes, study what is due, and record every rating in an append-only FSRS event log stored in the vault. Runs locally; nothing is hosted.",
+    "developerName": "InputNeuron",
+    "category": "Productivity",
+    "capabilities": ["Interactive", "Read", "Write"],
+    "defaultPrompt": [
+      "Set up spaced repetition in this vault",
+      "Study my due cards"
+    ]
+  }
+}

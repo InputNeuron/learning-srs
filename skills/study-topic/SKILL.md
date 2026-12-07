@@ -5,7 +5,7 @@ description: Run an interactive spaced-repetition study session from this vault'
 
 # Study a topic
 
-Use the `learning-srs` MCP tools when they are available. Otherwise run the same operations through the CLI: `npm run learn -- <command> --json` (or `npx learning-srs <command> --json`). The steps name the MCP tool first and the CLI command in parentheses.
+Use the `learning-srs` MCP tools when they are available. Otherwise run the same operations through the CLI: `npm run learn -- <command> --json` (or `npx learning-srs <command> --json`). The steps name the MCP tool first and the CLI command in parentheses. If a tool reports that it cannot tell which vault to use, call it again with `vault` set to the absolute path of the current workspace.
 
 1. Sync authored cards: `scan_cards` (`cards scan`).
 2. Fetch due cards: `next_cards` with `limit: 10` (`deck --limit 10`). If none are due, say so and offer a new-card or topic-focused practice session; do not fabricate a due review.

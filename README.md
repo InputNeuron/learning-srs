@@ -20,11 +20,20 @@ The repository is its own plugin marketplace. The plugin carries the engine, the
 /plugin install learning-srs@inputneuron
 ```
 
+For OpenAI Codex, the same repository is a Codex marketplace (`.agents/plugins/marketplace.json`):
+
+```sh
+codex plugin marketplace add InputNeuron/learning-srs
+codex plugin add learning-srs@inputneuron
+```
+
+Both clients share the skills in `skills/` and run the same self-contained server, `dist/learning-srs.mjs`, so no `npm install` is needed at runtime. Rebuild it with `npm run build` after changing `src/`; CI fails if the committed bundle is stale.
+
 Then, in any Markdown or Obsidian vault, run `/learning-srs:setup-vault` (or ask Claude to set up spaced repetition). A vault is the nearest folder above the working directory that contains `Learning/.srs/config.json`, `.obsidian/`, or `.git/`; Git is optional.
 
 ### MCP server
 
-`learning-srs mcp` runs an MCP server on stdio. It is a local process started by the client: nothing is hosted and no port is opened. Tools: `status`, `next_cards`, `submit_review`, `scan_cards`, `validate_cards`, `list_cards`, `history`, `check`, and `init_vault`. Every tool accepts an optional `vault` path; otherwise it uses `LEARNING_SRS_VAULT`, then `CLAUDE_PROJECT_DIR`, then the working directory. `submit_review` requires `expectedRevision`.
+`learning-srs mcp` runs an MCP server on stdio. It is a local process started by the client: nothing is hosted and no port is opened. Tools: `status`, `next_cards`, `submit_review`, `scan_cards`, `validate_cards`, `list_cards`, `history`, `check`, and `init_vault`. Every tool accepts an optional `vault` path; otherwise it uses `LEARNING_SRS_VAULT`, then the client's workspace roots (MCP `roots/list`), then `CLAUDE_PROJECT_DIR`, then the working directory. The server never treats its own plugin folder as a vault, since Codex starts it there. `submit_review` requires `expectedRevision`.
 
 To use the server without the plugin (for example from Codex or another MCP client), configure `npx learning-srs mcp` as a stdio server.
 
