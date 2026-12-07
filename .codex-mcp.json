@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "learning-srs": {
+      "command": "node",
+      "args": ["./dist/learning-srs.mjs", "mcp"],
+      "cwd": ".",
+      "env_vars": ["LEARNING_SRS_VAULT"]
+    }
+  }
+}

@@ -2,7 +2,7 @@
   "mcpServers": {
     "learning-srs": {
       "command": "node",
-      "args": ["${CLAUDE_PLUGIN_ROOT}/src/cli.js", "mcp"]
+      "args": ["${CLAUDE_PLUGIN_ROOT}/dist/learning-srs.mjs", "mcp"]
     }
   }
 }

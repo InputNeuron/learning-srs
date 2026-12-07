@@ -5,7 +5,7 @@ description: Create or revise durable learning-card blocks in this vault's Markd
 
 # Author learning cards
 
-Read `references/card-quality.md` before authoring cards. Use the `learning-srs` MCP tools when available; otherwise use the CLI command in parentheses (`npm run learn -- <command> --json` or `npx learning-srs <command> --json`).
+Read `references/card-quality.md` before authoring cards. Use the `learning-srs` MCP tools when available; otherwise use the CLI command in parentheses (`npm run learn -- <command> --json` or `npx learning-srs <command> --json`). If a tool reports that it cannot tell which vault to use, call it again with `vault` set to the absolute path of the current workspace.
 
 1. Read the relevant source notes before drafting. Keep explanatory prose in Markdown and scheduling metadata out of the prose.
 2. Add a small number of atomic `learning-card` YAML blocks (fenced with ``` or ~~~) beside the material they test. Use stable, namespaced IDs. Never rename an ID that has review history unless the user explicitly requests a migration.

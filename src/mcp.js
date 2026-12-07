@@ -1,7 +1,8 @@
 // Minimal MCP server over stdio (newline-delimited JSON-RPC 2.0).
 // It is a local process started by the MCP client; nothing is hosted and no
 // port is opened. Every tool delegates to the same engine as the CLI.
-import { readFileSync, realpathSync } from "node:fs";
+import path from "node:path";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline";
 import * as engine from "./engine.js";
@@ -10,12 +11,16 @@ const pkg = JSON.parse(
   readFileSync(new URL("../package.json", import.meta.url), "utf8"),
 );
 const SUPPORTED_PROTOCOLS = ["2025-06-18", "2025-03-26", "2024-11-05"];
+// The installed plugin (or package) folder. Clients such as Codex start the
+// server inside it, so it must never be mistaken for the learner's vault.
+const PACKAGE_ROOT = fileURLToPath(new URL("..", import.meta.url));
+const ROOTS_TIMEOUT_MS = 3000;
 
 const vaultProperty = {
   vault: {
     type: "string",
     description:
-      "Absolute path inside the vault. Defaults to LEARNING_SRS_VAULT, then CLAUDE_PROJECT_DIR, then the server's working directory.",
+      "Absolute path inside the vault. Defaults to LEARNING_SRS_VAULT, then the client's workspace roots, then CLAUDE_PROJECT_DIR, then the server's working directory.",
   },
 };
 const objectSchema = (properties = {}, required = []) => ({
@@ -122,20 +127,33 @@ export const TOOLS = [
   },
 ];
 
-function vaultStart(input) {
-  return (
-    input.vault ||
-    process.env.LEARNING_SRS_VAULT ||
-    process.env.CLAUDE_PROJECT_DIR ||
-    process.cwd()
-  );
+function insidePackage(candidate) {
+  const relative = path.relative(PACKAGE_ROOT, path.resolve(candidate));
+  return !relative.startsWith("..") && !path.isAbsolute(relative);
 }
 
-export async function callTool(name, input = {}) {
+/** Pick the folder to search for a vault, most explicit source first. */
+export async function vaultStart(input, session) {
+  if (input.vault) return input.vault;
+  if (process.env.LEARNING_SRS_VAULT) return process.env.LEARNING_SRS_VAULT;
+  const candidates = [
+    ...((await session?.roots()) ?? []),
+    process.env.CLAUDE_PROJECT_DIR,
+    process.cwd(),
+  ].filter(Boolean);
+  const start = candidates.find((candidate) => !insidePackage(candidate));
+  if (!start)
+    throw new Error(
+      "Could not tell which vault to use: pass `vault`, or set LEARNING_SRS_VAULT.",
+    );
+  return start;
+}
+
+export async function callTool(name, input = {}, session) {
   const tool = TOOLS.find((candidate) => candidate.name === name);
   if (!tool)
     throw Object.assign(new Error(`Unknown tool ${name}`), { code: -32602 });
-  const ctx = await engine.openVault(vaultStart(input), {
+  const ctx = await engine.openVault(await vaultStart(input, session), {
     allowCreate: tool.create === true,
   });
   return tool.run(ctx, input);
@@ -150,9 +168,10 @@ function toolListing() {
   }));
 }
 
-export async function handle(message) {
+export async function handle(message, session) {
   const { id, method, params = {} } = message;
   if (method === "initialize") {
+    session?.setClientCapabilities(params.capabilities ?? {});
     const requested = params.protocolVersion;
     return {
       protocolVersion: SUPPORTED_PROTOCOLS.includes(requested)
@@ -165,10 +184,18 @@ export async function handle(message) {
     };
   }
   if (method === "ping") return {};
+  if (method === "notifications/roots/list_changed") {
+    session?.forgetRoots();
+    return undefined;
+  }
   if (method === "tools/list") return { tools: toolListing() };
   if (method === "tools/call") {
     try {
-      const result = await callTool(params.name, params.arguments ?? {});
+      const result = await callTool(
+        params.name,
+        params.arguments ?? {},
+        session,
+      );
       return {
         content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
         structuredContent: Array.isArray(result) ? { items: result } : result,
@@ -187,10 +214,69 @@ export async function handle(message) {
   });
 }
 
+/**
+ * Per-connection state: the client's capabilities and, when it supports MCP
+ * roots, its workspace folders (fetched lazily and cached until the client
+ * says they changed).
+ */
+function createSession(write) {
+  let capabilities = {};
+  let cachedRoots = null;
+  let nextId = 1;
+  const pending = new Map();
+  return {
+    setClientCapabilities(value) {
+      capabilities = value;
+    },
+    forgetRoots() {
+      cachedRoots = null;
+    },
+    async roots() {
+      if (!capabilities.roots) return [];
+      if (!cachedRoots)
+        cachedRoots = this.request("roots/list")
+          .then((result) =>
+            (result?.roots ?? [])
+              .map((root) => root.uri)
+              .filter(
+                (uri) => typeof uri === "string" && uri.startsWith("file:"),
+              )
+              .map((uri) => fileURLToPath(uri)),
+          )
+          .catch(() => []);
+      return cachedRoots;
+    },
+    request(method, params) {
+      const id = `learning-srs-${nextId++}`;
+      write({ jsonrpc: "2.0", id, method, ...(params ? { params } : {}) });
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          pending.delete(id);
+          reject(new Error(`${method} timed out`));
+        }, ROOTS_TIMEOUT_MS);
+        pending.set(id, { resolve, reject, timer });
+      });
+    },
+    // Returns true when the message answered one of our requests.
+    settle(message) {
+      const waiter = pending.get(message.id);
+      if (!waiter || message.method !== undefined) return false;
+      pending.delete(message.id);
+      clearTimeout(waiter.timer);
+      if (message.error) waiter.reject(new Error(message.error.message));
+      else waiter.resolve(message.result);
+      return true;
+    },
+  };
+}
+
 export function serve(input = process.stdin, output = process.stdout) {
   const write = (payload) => output.write(`${JSON.stringify(payload)}\n`);
+  const session = createSession(write);
   // Tool calls share one lock-protected store; run them one at a time so a
-  // burst of calls never contends for the write lock.
+  // burst of calls never contends for the write lock. Replies to our own
+  // requests (roots/list) bypass the queue, or a waiting tool call would
+  // block the reply it is waiting for.
   let queue = Promise.resolve();
   const lines = createInterface({ input, crlfDelay: Infinity });
   lines.on("line", (line) => {
@@ -206,10 +292,11 @@ export function serve(input = process.stdin, output = process.stdout) {
       });
       return;
     }
+    if (session.settle(message)) return;
     queue = queue.then(async () => {
       const isRequest = message.id !== undefined && message.id !== null;
       try {
-        const result = await handle(message);
+        const result = await handle(message, session);
         if (isRequest) write({ jsonrpc: "2.0", id: message.id, result });
       } catch (error) {
         if (isRequest)
@@ -223,15 +310,3 @@ export function serve(input = process.stdin, output = process.stdout) {
   });
   return new Promise((resolve) => lines.on("close", () => queue.then(resolve)));
 }
-
-const invokedDirectly = (() => {
-  try {
-    return (
-      realpathSync(fileURLToPath(import.meta.url)) ===
-      realpathSync(process.argv[1] ?? "")
-    );
-  } catch {
-    return false;
-  }
-})();
-if (invokedDirectly) serve();

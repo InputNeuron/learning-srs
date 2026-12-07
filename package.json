@@ -8,11 +8,16 @@
   },
   "files": [
     "src",
+    "dist",
     "skills",
     ".claude-plugin",
-    ".mcp.json"
+    ".codex-plugin",
+    ".agents/plugins",
+    ".mcp.json",
+    ".codex-mcp.json"
   ],
   "scripts": {
+    "build": "esbuild src/cli.js --bundle --platform=node --format=esm --target=node22 --legal-comments=none --banner:js=\"import { createRequire as __learningSrsRequire } from 'node:module'; const require = __learningSrsRequire(import.meta.url);\" --outfile=dist/learning-srs.mjs",
     "format": "prettier --write \"{src,test}/**/*.js\" \"skills/**/*.md\" \"*.md\"",
     "format:check": "prettier --check \"{src,test}/**/*.js\" \"skills/**/*.md\" \"*.md\"",
     "test": "node --test test/*.test.js",
@@ -26,6 +31,7 @@
     "yaml": "^2.8.1"
   },
   "devDependencies": {
+    "esbuild": "0.25.10",
     "prettier": "3.6.2"
   },
   "license": "MIT"

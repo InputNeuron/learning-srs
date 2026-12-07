@@ -11,7 +11,7 @@ import {
 import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { handle } from "../src/mcp.js";
 
 const repo = fileURLToPath(new URL("..", import.meta.url));
@@ -191,4 +191,125 @@ test("plugin manifests point at files that exist", async () => {
   await access(args[0]);
   for (const skill of ["study-topic", "author-learning-cards", "setup-vault"])
     await access(path.join(repo, "skills", skill, "SKILL.md"));
+});
+
+const bundle = path.join(repo, "dist", "learning-srs.mjs");
+
+// Start the bundled server the way Codex does: inside the plugin folder, with
+// no vault in its environment. Returns helpers to exchange messages.
+function startBundledServer() {
+  const child = spawn(process.execPath, [bundle, "mcp"], {
+    cwd: repo,
+    env: { ...process.env, LEARNING_SRS_VAULT: "", CLAUDE_PROJECT_DIR: "" },
+    stdio: ["pipe", "pipe", "pipe"],
+  });
+  let buffer = "";
+  const waiting = [];
+  const received = [];
+  child.stdout.on("data", (chunk) => {
+    buffer += chunk;
+    let newline;
+    while ((newline = buffer.indexOf("\n")) !== -1) {
+      const message = JSON.parse(buffer.slice(0, newline));
+      buffer = buffer.slice(newline + 1);
+      const index = waiting.findIndex((w) => w.match(message));
+      if (index === -1) received.push(message);
+      else waiting.splice(index, 1)[0].resolve(message);
+    }
+  });
+  return {
+    send: (message) => child.stdin.write(`${JSON.stringify(message)}\n`),
+    next(match) {
+      const index = received.findIndex(match);
+      if (index !== -1) return Promise.resolve(received.splice(index, 1)[0]);
+      return new Promise((resolve) => waiting.push({ match, resolve }));
+    },
+    close: () =>
+      new Promise((resolve) => {
+        child.on("close", resolve);
+        child.stdin.end();
+      }),
+  };
+}
+
+const initialize = (capabilities) => ({
+  jsonrpc: "2.0",
+  id: "init",
+  method: "initialize",
+  params: {
+    protocolVersion: "2025-06-18",
+    capabilities,
+    clientInfo: { name: "test", version: "0" },
+  },
+});
+
+test("bundled server finds the vault through MCP roots when started in the plugin folder", async () => {
+  const vault = await obsidianVault();
+  const server = startBundledServer();
+  try {
+    server.send(initialize({ roots: { listChanged: true } }));
+    await server.next((m) => m.id === "init");
+    server.send({ jsonrpc: "2.0", method: "notifications/initialized" });
+    server.send({
+      jsonrpc: "2.0",
+      id: "scan",
+      method: "tools/call",
+      params: { name: "scan_cards", arguments: {} },
+    });
+    const rootsRequest = await server.next((m) => m.method === "roots/list");
+    server.send({
+      jsonrpc: "2.0",
+      id: rootsRequest.id,
+      result: { roots: [{ uri: pathToFileURL(vault).href, name: "vault" }] },
+    });
+    const scan = await server.next((m) => m.id === "scan");
+    assert.equal(scan.result.isError, undefined, scan.result.content[0].text);
+    assert.equal(scan.result.structuredContent.scanned, 1);
+  } finally {
+    await server.close();
+    await rm(vault, { recursive: true, force: true });
+  }
+});
+
+test("bundled server refuses to treat its own plugin folder as the vault", async () => {
+  const server = startBundledServer();
+  try {
+    server.send(initialize({}));
+    await server.next((m) => m.id === "init");
+    server.send({
+      jsonrpc: "2.0",
+      id: "status",
+      method: "tools/call",
+      params: { name: "status", arguments: {} },
+    });
+    const status = await server.next((m) => m.id === "status");
+    assert.equal(status.result.isError, true);
+    assert.match(status.result.content[0].text, /pass `vault`/);
+  } finally {
+    await server.close();
+  }
+});
+
+test("Codex plugin manifests point at files that exist", async () => {
+  const pkg = JSON.parse(
+    await readFile(path.join(repo, "package.json"), "utf8"),
+  );
+  const plugin = JSON.parse(
+    await readFile(path.join(repo, ".codex-plugin", "plugin.json"), "utf8"),
+  );
+  assert.equal(plugin.name, "learning-srs");
+  assert.equal(plugin.version, pkg.version);
+  await access(path.join(repo, plugin.skills, "study-topic", "SKILL.md"));
+  const mcp = JSON.parse(
+    await readFile(path.join(repo, plugin.mcpServers), "utf8"),
+  );
+  await access(path.join(repo, mcp.mcpServers["learning-srs"].args[0]));
+  const marketplace = JSON.parse(
+    await readFile(
+      path.join(repo, ".agents", "plugins", "marketplace.json"),
+      "utf8",
+    ),
+  );
+  assert.equal(marketplace.plugins[0].name, plugin.name);
+  assert.equal(marketplace.plugins[0].source.path, "./");
 });
