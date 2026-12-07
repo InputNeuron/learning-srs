@@ -1,0 +1,10 @@
+{
+  "name": "learning-srs",
+  "version": "0.3.0",
+  "description": "Git-friendly, event-sourced FSRS spaced repetition for Markdown and Obsidian vaults: study skills plus a local MCP server over the vault's review log.",
+  "author": { "name": "InputNeuron" },
+  "homepage": "https://github.com/InputNeuron/learning-srs",
+  "repository": "https://github.com/InputNeuron/learning-srs",
+  "license": "MIT",
+  "keywords": ["spaced-repetition", "fsrs", "obsidian", "learning", "markdown"]
+}

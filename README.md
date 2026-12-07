@@ -11,7 +11,24 @@ Each consuming vault owns its data:
 
 The package owns scheduling, validation, persistence, and the reusable skill templates. It does not centralize the review histories of unrelated vaults.
 
-## Add to a vault
+## Install as a Claude Code plugin
+
+The repository is its own plugin marketplace. The plugin carries the engine, the study and authoring skills, and a local MCP server; each vault keeps only its notes and `Learning/.srs/` data.
+
+```text
+/plugin marketplace add InputNeuron/learning-srs
+/plugin install learning-srs@inputneuron
+```
+
+Then, in any Markdown or Obsidian vault, run `/learning-srs:setup-vault` (or ask Claude to set up spaced repetition). A vault is the nearest folder above the working directory that contains `Learning/.srs/config.json`, `.obsidian/`, or `.git/`; Git is optional.
+
+### MCP server
+
+`learning-srs mcp` runs an MCP server on stdio. It is a local process started by the client: nothing is hosted and no port is opened. Tools: `status`, `next_cards`, `submit_review`, `scan_cards`, `validate_cards`, `list_cards`, `history`, `check`, and `init_vault`. Every tool accepts an optional `vault` path; otherwise it uses `LEARNING_SRS_VAULT`, then `CLAUDE_PROJECT_DIR`, then the working directory. `submit_review` requires `expectedRevision`.
+
+To use the server without the plugin (for example from Codex or another MCP client), configure `npx learning-srs mcp` as a stdio server.
+
+## Add to a vault as an npm package
 
 During local development:
 
@@ -23,7 +40,7 @@ npx learning-srs init
 From GitHub:
 
 ```sh
-npm install --save-exact github:InputNeuron/learning-srs#v0.1.0
+npm install --save-exact github:InputNeuron/learning-srs#v0.3.0
 npx learning-srs init
 ```
 
@@ -38,7 +55,7 @@ Add convenience scripts to the vault's `package.json`:
 }
 ```
 
-`learning-srs init` creates the store configuration and installs missing repo-local Codex skills. It does not replace existing skill folders unless passed `--force`.
+`learning-srs init` creates the store configuration and installs missing repo-local Codex skills (`--no-skills` skips them; plugin users do not need them). It does not replace existing skill folders unless passed `--force`.
 
 ## Commands
 

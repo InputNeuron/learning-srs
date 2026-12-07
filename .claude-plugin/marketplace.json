@@ -1,0 +1,11 @@
+{
+  "name": "inputneuron",
+  "owner": { "name": "InputNeuron" },
+  "plugins": [
+    {
+      "name": "learning-srs",
+      "source": "./",
+      "description": "Event-sourced FSRS spaced repetition for Markdown and Obsidian vaults."
+    }
+  ]
+}
