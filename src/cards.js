@@ -7,6 +7,7 @@ const SKIPPED_DIRECTORIES = new Set([
   ".git",
   ".idea",
   ".obsidian",
+  ".trash",
   "node_modules",
   "write.lock",
 ]);
@@ -57,8 +58,57 @@ async function markdownFiles(directory) {
   return files.sort();
 }
 
-function lineAt(text, offset) {
-  return text.slice(0, offset).split("\n").length;
+const FENCE_OPEN = /^([ \t]*)(`{3,}|~{3,})(.*)$/;
+
+/**
+ * Find top-level fenced blocks whose info string is `learning-card`.
+ * Fences follow CommonMark: a block closes on a line of the same fence
+ * character at least as long as the opener. Blocks nested inside another
+ * fence (for example a documentation example) are not cards.
+ */
+export function extractCardBlocks(text) {
+  const lines = text.split(/\r?\n/);
+  const blocks = [];
+  let open = null;
+  for (let index = 0; index < lines.length; index += 1) {
+    const current = lines[index];
+    if (open) {
+      const close = current.match(/^[ \t]*(`{3,}|~{3,})[ \t]*$/);
+      if (
+        close &&
+        close[1][0] === open.marker[0] &&
+        close[1].length >= open.marker.length
+      ) {
+        if (open.isCard)
+          blocks.push({
+            line: open.line,
+            body: open.body
+              .map((bodyLine) =>
+                bodyLine.startsWith(open.indent)
+                  ? bodyLine.slice(open.indent.length)
+                  : bodyLine,
+              )
+              .join("\n"),
+          });
+        open = null;
+      } else open.body.push(current);
+      continue;
+    }
+    const match = current.match(FENCE_OPEN);
+    if (!match) continue;
+    const [, indent, marker, info] = match;
+    // A backtick fence's info string cannot itself contain backticks.
+    if (marker[0] === "`" && info.includes("`")) continue;
+    open = {
+      indent,
+      marker,
+      line: index + 1,
+      isCard: info.trim().split(/\s+/)[0] === "learning-card",
+      body: [],
+    };
+  }
+  if (open?.isCard) blocks.push({ line: open.line, body: null });
+  return blocks;
 }
 
 function validateCard(raw, location) {
@@ -104,17 +154,19 @@ export async function scanCards(root) {
   const files = await markdownFiles(root);
   const cards = [];
   const errors = [];
-  const fence = /```learning-card[ \t]*\r?\n([\s\S]*?)\r?\n```/g;
 
   for (const file of files) {
     const text = await readFile(file, "utf8");
-    for (const match of text.matchAll(fence)) {
-      const line = lineAt(text, match.index ?? 0);
+    for (const { line, body } of extractCardBlocks(text)) {
       const relativeFile = path.relative(root, file);
       const location = `${relativeFile}:${line}`;
+      if (body === null) {
+        errors.push(`${location}: learning-card fence is never closed`);
+        continue;
+      }
       let raw;
       try {
-        raw = YAML.parse(match[1]);
+        raw = YAML.parse(body);
       } catch (error) {
         errors.push(`${location}: invalid YAML: ${error.message}`);
         continue;

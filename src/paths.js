@@ -10,15 +10,33 @@ async function exists(candidate) {
   }
 }
 
-export async function findRepositoryRoot(start = process.cwd()) {
+// A directory is a vault root when it already holds a learning store, is an
+// Obsidian vault, or is a Git repository. The nearest marker wins, so a vault
+// nested inside a larger repository is found before the repository root.
+const VAULT_MARKERS = [
+  path.join("Learning", ".srs", "config.json"),
+  ".obsidian",
+  ".git",
+];
+
+export async function findVaultRoot(start = process.cwd()) {
   let current = path.resolve(start);
   while (true) {
-    if (await exists(path.join(current, ".git"))) return current;
+    for (const marker of VAULT_MARKERS)
+      if (await exists(path.join(current, marker))) return current;
     const parent = path.dirname(current);
-    if (parent === current)
-      throw new Error(`Could not find a Git repository above ${start}`);
+    if (parent === current) return null;
     current = parent;
   }
+}
+
+export async function findRepositoryRoot(start = process.cwd()) {
+  const root = await findVaultRoot(start);
+  if (!root)
+    throw new Error(
+      `Could not find a vault above ${start} (looked for Learning/.srs/config.json, .obsidian, or .git)`,
+    );
+  return root;
 }
 
 export function learningPaths(root) {
